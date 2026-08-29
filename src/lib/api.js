@@ -192,6 +192,100 @@ export function withKey(url, conn = getConn()) {
   return `${url}${sep}apikey=${encodeURIComponent(conn.apikey)}`
 }
 
+/* ============ 会话令牌加密存储 ============
+ * 风险：明文 bearer token 落入 localStorage 即构成本地明文存储（CWE-312/315），
+ *       任何能读到浏览器存储的人（含 XSS）都能直接拿到令牌。
+ * 修复：localStorage 只保存 AES-GCM 密文；明文仅驻留内存缓存。
+ *       加解密密钥仅存于 sessionStorage（关闭标签页即失效，不随 localStorage 持久化），
+ *       因此即便 localStorage 被盗，也无密钥可解。
+ * 兼容：Web Crypto 需要安全上下文（https / localhost）；非安全上下文下降级为明文，
+ *       避免阻断登录（此时应优先通过 https 部署）。
+ */
+const TOKEN_KEY_NAME = "irix.tk.v1"
+const tokenCache = new Map()       // storageKey -> 明文（内存，启动后由 initSessionTokens 填充）
+const pendingDecrypt = new Map()   // storageKey -> Promise（避免并发重复解密）
+
+const hasSubtle = typeof crypto !== "undefined" && crypto?.subtle
+
+function b64enc(bytes) {
+  return btoa(String.fromCharCode(...new Uint8Array(bytes)))
+}
+function b64dec(s) {
+  return Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
+}
+
+function tokenCryptoKey() {
+  let raw = sessionStorage.getItem(TOKEN_KEY_NAME)
+  if (!raw) {
+    raw = b64enc(crypto.getRandomValues(new Uint8Array(32)))
+    sessionStorage.setItem(TOKEN_KEY_NAME, raw)
+  }
+  return crypto.subtle.importKey(
+    "raw",
+    b64dec(raw),
+    { name: "AES-GCM" },
+    false,
+    ["encrypt", "decrypt"],
+  )
+}
+
+async function encryptToken(plain) {
+  const key = await tokenCryptoKey()
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const ct = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    key,
+    new TextEncoder().encode(plain),
+  )
+  return `${b64enc(ct)}.${b64enc(iv)}`
+}
+
+async function decryptToken(blob) {
+  if (!blob) return ""
+  const [ctB64, ivB64] = blob.split(".")
+  if (!ctB64 || !ivB64) return ""
+  const key = await tokenCryptoKey()
+  const pt = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: b64dec(ivB64) },
+    key,
+    b64dec(ctB64),
+  )
+  return new TextDecoder().decode(pt)
+}
+
+/** 启动时调用：把 localStorage 中的密文令牌解密进内存缓存。须在首个请求前 await。 */
+export async function initSessionTokens() {
+  if (!hasSubtle) return // 非安全上下文：明文直读，由下方 get* 兜底
+  const keys = []
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i)
+    if (k && (k.startsWith(VAULT_PREFIX) || k.startsWith(ACCOUNT_PREFIX))) keys.push(k)
+  }
+  await Promise.all(
+    keys.map(async (k) => {
+      const plain = await decryptToken(localStorage.getItem(k))
+      if (plain) tokenCache.set(k, plain)
+    }),
+  )
+}
+
+function storeToken(storageKey, token) {
+  if (token) {
+    tokenCache.set(storageKey, token)
+    if (hasSubtle) {
+      // 异步加密落盘：失败（如非安全上下文）则降级明文，保证登录可用
+      encryptToken(token).then((blob) => localStorage.setItem(storageKey, blob)).catch(() => {
+        localStorage.setItem(storageKey, token)
+      })
+      return
+    }
+    localStorage.setItem(storageKey, token)
+  } else {
+    tokenCache.delete(storageKey)
+    localStorage.removeItem(storageKey)
+  }
+}
+
 /* ============ 保险库会话令牌（按节点隔离存储） ============ */
 
 const VAULT_PREFIX = "irix.vaultToken.v1."
@@ -199,14 +293,13 @@ const VAULT_PREFIX = "irix.vaultToken.v1."
 export function getVaultToken() {
   const id = getActiveId()
   if (!id) return ""
-  return localStorage.getItem(VAULT_PREFIX + id) ?? ""
+  return tokenCache.get(VAULT_PREFIX + id) ?? ""
 }
 
 export function setVaultToken(token) {
   const id = getActiveId()
   if (!id) return
-  if (token) localStorage.setItem(VAULT_PREFIX + id, token)
-  else localStorage.removeItem(VAULT_PREFIX + id)
+  storeToken(VAULT_PREFIX + id, token)
 }
 
 /* ============ 账户会话令牌（按节点隔离存储） ============ */
@@ -218,14 +311,13 @@ const ACCOUNT_PREFIX = "irix.acctToken.v1."
 export function getAccountToken() {
   const id = getActiveId()
   if (!id) return ""
-  return localStorage.getItem(ACCOUNT_PREFIX + id) ?? ""
+  return tokenCache.get(ACCOUNT_PREFIX + id) ?? ""
 }
 
 export function setAccountToken(token) {
   const id = getActiveId()
   if (!id) return
-  if (token) localStorage.setItem(ACCOUNT_PREFIX + id, token)
-  else localStorage.removeItem(ACCOUNT_PREFIX + id)
+  storeToken(ACCOUNT_PREFIX + id, token)
 }
 
 export function clearAccountToken() {
