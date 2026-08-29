@@ -1,6 +1,6 @@
 # IriX-web
 
-IriX Node 守护进程（[`IriX-Node/`](./IriX-Node/)）的 Web 管理面板。React 19 + Vite + Tailwind CSS 4，UI 基于 **shadcn 组件库**（base-rhea 风格 + neutral 配色，@base-ui/react 底层），深色主题。
+IriX Node 守护进程（[`IriX-Node/`](https://github.com/MCFSO/IriX-Node)）的 Web 管理面板。React 19 + Vite + Tailwind CSS 4，UI 基于 **shadcn 组件库**（base-rhea 风格 + neutral 配色，@base-ui/react 底层），深色主题。
 
 ## 快速开始（打开就能用）
 
