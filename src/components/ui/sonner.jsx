@@ -1,13 +1,13 @@
 import { Toaster as Sonner } from "sonner";
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
-// 面板恒为暗色主题（index.html 的 <html class="dark">）
+// 面板为浅色主题（内容区浅色，顶栏黑色）
 const Toaster = ({
   ...props
 }) => {
   return (
     <Sonner
-      theme="dark"
+      theme="light"
       className="toaster group"
       icons={{
         success: (

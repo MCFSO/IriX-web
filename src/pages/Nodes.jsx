@@ -59,7 +59,7 @@ export default function Nodes() {
   }
 
   return (
-    <div style={{ maxWidth: 860 }}>
+    <div>
       <PageHead
         eyebrow="NODES"
         title="节点管理"

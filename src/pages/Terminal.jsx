@@ -186,49 +186,56 @@ export default function Terminal({ uuid, status }) {
   }[conn]
 
   return (
-    <div className="term" style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 420 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "7px 12px", borderBottom: "1px solid var(--line)", fontSize: 11.5, color: "var(--muted)" }}>
-        <span className={`dot ${connInfo[0]}`} />
-        <span>控制台 · {connInfo[1]}</span>
-        <span style={{ color: "var(--dim)" }}>{lines.length.toLocaleString()} 行</span>
-        <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
-          <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
-            <input type="checkbox" checked={autoScroll} onChange={(e) => setAutoScroll(e.target.checked)} />
-            自动滚动
-          </label>
-          <button type="button" className="link" style={{ background: "none", border: "none", fontSize: 11.5 }} onClick={() => setLines([])}>
-            清屏
-          </button>
+    <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "calc(100vh - 250px)", minHeight: 460 }}>
+      {/* 黑色终端面板 */}
+      <div className="term" style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
+        <div className="term-bar">
+          <span className={`dot ${connInfo[0]}`} />
+          <span>控制台 · {connInfo[1]}</span>
+          <span style={{ color: "#5d6673" }}>{lines.length.toLocaleString()} 行</span>
+          <div style={{ marginLeft: "auto", display: "flex", gap: 12 }}>
+            <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+              <input type="checkbox" checked={autoScroll} onChange={(e) => setAutoScroll(e.target.checked)} />
+              自动滚动
+            </label>
+            <button type="button" style={{ background: "none", border: "none", fontSize: 11.5, cursor: "pointer" }} onClick={() => setLines([])}>
+              清屏
+            </button>
+          </div>
+        </div>
+
+        <div
+          ref={scrollRef}
+          className="term-lines"
+          onScroll={onScroll}
+          style={{ flex: 1, padding: "10px 12px", minHeight: 0 }}
+          onClick={() => inputRef.current?.focus()}
+        >
+          {lines.length === 0 && (
+            <div style={{ color: "#5d6673", fontStyle: "italic" }}>
+              {Number(status) === 3 ? "等待输出…" : "实例未运行 —— 启动后这里会显示控制台输出。"}
+            </div>
+          )}
+          {lines.map((l) => (
+            <div key={l.id} style={{ color: l.sys ? "#e8a15c" : undefined }} className="term-line">
+              {ansiLine(l.text, l.id)}
+            </div>
+          ))}
         </div>
       </div>
 
-      <div
-        ref={scrollRef}
-        className="term-lines"
-        onScroll={onScroll}
-        style={{ flex: 1, padding: "10px 12px", minHeight: 0, maxHeight: "calc(100vh - 320px)" }}
-        onClick={() => inputRef.current?.focus()}
-      >
-        {lines.length === 0 && (
-          <div style={{ color: "var(--dim)", fontStyle: "italic" }}>
-            {Number(status) === 3 ? "等待输出…" : "实例未运行 —— 启动后这里会显示控制台输出。"}
-          </div>
-        )}
-        {lines.map((l) => (
-          <div key={l.id} style={{ color: l.sys ? "var(--brand)" : undefined }} className="term-line">
-            {ansiLine(l.text, l.id)}
-          </div>
-        ))}
-      </div>
-
-      <div className="term-cmd">
-        <span className="prompt">{Number(status) === 3 ? "❯" : "·"}</span>
+      {/* 命令输入栏（终端下方独立白条） */}
+      <div className="cmd-bar">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: "none" }}>
+          <polyline points="4 17 10 11 4 5" />
+          <line x1="12" y1="19" x2="20" y2="19" />
+        </svg>
         <input
           ref={inputRef}
           value={cmd}
           onChange={(e) => setCmd(e.target.value)}
           onKeyDown={onKey}
-          placeholder={Number(status) === 3 ? "输入命令，回车发送（↑ 历史）" : "实例未运行，无法发送命令"}
+          placeholder={Number(status) === 3 ? "输入命令按回车发送，使用上下键选择历史命令" : "实例未运行，无法发送命令"}
           spellCheck={false}
           disabled={Number(status) !== 3}
         />

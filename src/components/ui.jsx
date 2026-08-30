@@ -66,7 +66,7 @@ const BTN_VARIANTS = {
 export function Button({ variant = "", size = "", className = "", children, ...rest }) {
   const v = BTN_VARIANTS[variant] ?? "secondary"
   const s = size === "xs" ? "xs" : size === "sm" ? "sm" : "default"
-  const runCls = variant === "run" ? "border-emerald-500/40 text-emerald-400 hover:text-emerald-300" : ""
+  const runCls = variant === "run" ? "border-emerald-500/40 text-emerald-600 hover:text-emerald-500" : ""
   return (
     <ShadButton variant={v} size={s} className={cn(runCls, className)} {...rest}>
       {children}
@@ -95,7 +95,14 @@ export function Input(props) {
 export function Select({ children, value, onChange, placeholder, className, ...rest }) {
   const options = Array.isArray(children) ? children : children ? [children] : []
   const items = options.filter((o) => o && o.type === "option")
-  const val = value === "" || value == null ? "__empty__" : String(value)
+  const toKey = (v) => (v === "" || v == null ? "__empty__" : String(v))
+  const val = toKey(value)
+  // 触发器标签由 option 文案映射（Base UI 在下拉未挂载时解析不到 item 标签）
+  const labelFor = (v) => {
+    const opt = items.find((o) => toKey(o.props.value) === v)
+    if (!opt) return placeholder ?? ""
+    return typeof opt.props.children === "string" ? opt.props.children : placeholder ?? ""
+  }
   return (
     <SelectRoot
       value={val}
@@ -107,11 +114,11 @@ export function Select({ children, value, onChange, placeholder, className, ...r
       {...rest}
     >
       <SelectTrigger className={cn("w-full", className)}>
-        <SelectValue placeholder={placeholder} />
+        <SelectValue>{(cur) => labelFor(cur)}</SelectValue>
       </SelectTrigger>
       <SelectContent>
         {items.map((o) => (
-          <SelectItem key={String(o.props.value ?? o.props.children)} value={o.props.value === "" || o.props.value == null ? "__empty__" : String(o.props.value)}>
+          <SelectItem key={String(o.props.value ?? o.props.children)} value={toKey(o.props.value)}>
             {o.props.children}
           </SelectItem>
         ))}
@@ -130,12 +137,12 @@ export function Dot({ code, title }) {
 }
 
 const BADGE_CLS = {
-  run: "text-emerald-400 bg-emerald-400/10 border-emerald-400/30",
+  run: "text-emerald-600 bg-emerald-500/10 border-emerald-500/30",
   stop: "text-muted-foreground bg-muted/60",
-  busy: "text-amber-400 bg-amber-400/10 border-amber-400/30",
-  stopx: "text-red-400 bg-red-400/10 border-red-400/30",
-  info: "text-sky-400 bg-sky-400/10 border-sky-400/30",
-  brand: "text-orange-400 bg-orange-400/10 border-orange-400/30",
+  busy: "text-amber-600 bg-amber-500/10 border-amber-500/30",
+  stopx: "text-red-600 bg-red-500/10 border-red-500/30",
+  info: "text-sky-600 bg-sky-500/10 border-sky-500/30",
+  brand: "text-orange-600 bg-orange-500/10 border-orange-500/30",
 }
 
 export function StatusBadge({ code }) {
@@ -214,14 +221,16 @@ export function Confirm({ title, message, confirmText = "确认", danger, onConf
 export function Tabs({ tabs, active, onChange }) {
   return (
     <ShadTabs value={active ?? tabs[0]?.id} onValueChange={(v) => v && onChange?.(v)}>
-      <TabsList variant="line" className="w-full justify-start rounded-none border-b">
-        {tabs.map((t) => (
-          <TabsTrigger key={t.id} value={t.id} className="px-3">
-            {t.label}
-            {t.count != null && <span className="ml-1.5 text-xs text-muted-foreground">{t.count}</span>}
-          </TabsTrigger>
-        ))}
-      </TabsList>
+      <div className="w-full border-b">
+        <TabsList variant="line" className="rounded-none">
+          {tabs.map((t) => (
+            <TabsTrigger key={t.id} value={t.id} className="px-3">
+              {t.label}
+              {t.count != null && <span className="ml-1.5 text-xs text-muted-foreground">{t.count}</span>}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </div>
     </ShadTabs>
   )
 }

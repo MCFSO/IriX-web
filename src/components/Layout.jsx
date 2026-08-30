@@ -1,107 +1,13 @@
 import { useMemo } from "react"
 import { Link, useRoute } from "../lib/router"
-import { usePanel } from "./ui"
+import { usePanel, toast } from "./ui"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { useConn, useAccount } from "../lib/hooks"
 import { logout as apiLogout } from "../lib/api"
-import { toast } from "./ui"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { TooltipProvider } from "@/components/ui/tooltip"
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarHeader,
-  SidebarInset,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarProvider,
-  SidebarRail,
-  SidebarSeparator,
-  SidebarTrigger,
-} from "@/components/ui/sidebar"
 import { TriangleAlertIcon } from "lucide-react"
 
 /* ============================================================
-   虹膜状态环 —— 面板签名元素
-   一个细环展示 running/total 实例比例，中心是运行数。
-   节点离线时环变红并断裂。
-   ============================================================ */
-export function StatusRing({ size = 92, stroke = 3.5 }) {
-  const { instances, nodeError, overview } = usePanel()
-  const r = (size - stroke * 2) / 2
-  const C = 2 * Math.PI * r
-
-  const counts = useMemo(() => {
-    const list = Array.isArray(instances) ? instances : []
-    const total = list.length
-    const running = list.filter((i) => Number(i.status) === 3).length
-    return { total, running }
-  }, [instances])
-
-  const offline = !!nodeError && !overview
-  const frac = counts.total ? counts.running / counts.total : 0
-
-  const color = offline ? "var(--stop)" : counts.running > 0 ? "var(--run)" : "var(--brand)"
-  const dash = offline
-    ? `${C * 0.75} ${C * 0.25}`
-    : counts.running > 0
-      ? `${C * frac} ${C * (1 - frac)}`
-      : `${C * 0.03} ${C * 0.97}`
-
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox={`0 0 ${size} ${size}`}
-      role="img"
-      aria-label={`实例运行 ${counts.running} / 共 ${counts.total}`}
-    >
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--line-strong)" strokeWidth={stroke} />
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
-        stroke={color}
-        strokeWidth={stroke}
-        strokeLinecap="round"
-        strokeDasharray={dash}
-        transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        style={{
-          transition: "stroke-dasharray 0.6s ease, stroke 0.4s ease",
-          filter: offline ? "none" : `drop-shadow(0 0 4px ${color})`,
-        }}
-      />
-      {/* 刻度：12 点钟方向一点 */}
-      <circle cx={size / 2} cy={stroke} r={1.4} fill="var(--dim)" />
-      <text
-        x={size / 2}
-        y={size / 2 + 1}
-        textAnchor="middle"
-        dominantBaseline="middle"
-        fill={offline ? "var(--stop)" : "var(--ink)"}
-        style={{ fontSize: counts.total > 99 ? 15 : 19, fontWeight: 700, fontFamily: "var(--mono)" }}
-      >
-        {offline ? "!" : counts.running}
-      </text>
-      <text
-        x={size / 2}
-        y={size / 2 + 17}
-        textAnchor="middle"
-        fill="var(--dim)"
-        style={{ fontSize: 9, letterSpacing: "0.18em", fontFamily: "var(--mono)" }}
-      >
-        {offline ? "离线" : `/ ${counts.total}`}
-      </text>
-    </svg>
-  )
-}
-
-/* ============================================================
-   主布局：shadcn Sidebar（桌面可折叠 / 移动端抽屉）+ 内容区
+   主布局：黑色顶部导航（MCSManager 风格）+ 面包屑 + 浅色内容区
    ============================================================ */
 
 const NAV = [
@@ -140,189 +46,142 @@ const INSTANCE_TABS = {
   settings: "设置",
 }
 
-function AppSidebar() {
+function TopBar() {
   const { parts } = useRoute()
   const conn = useConn()
   const { overview, nodeError } = usePanel()
   const { me, hasToken } = useAccount()
   const section = parts[0] || "dash"
-  const active = NAV.find((n) => n.id === section)?.id ?? "dash"
+  // 未添加节点时 App fallback 到节点管理页，高亮同步指向「节点」
+  const active = conn.saved ? (NAV.find((n) => n.id === section)?.id ?? "dash") : "nodes"
   const online = !!overview
 
   return (
-    <Sidebar collapsible="icon">
-      {/* 品牌 + 虹膜环（折叠成图标模式时整体隐藏） */}
-      <SidebarHeader className="md:group-data-[collapsible=icon]:hidden">
-        <Link
-          to="/"
-          title="回到总览"
-          className="flex flex-col items-center gap-2 py-2 no-underline outline-none"
+    <header className="topbar">
+      <Link to="/" title="回到总览" className="topbar-logo">
+        IriX<span>-</span>web
+      </Link>
+
+      <nav className="topbar-nav no-scrollbar" aria-label="主导航">
+        {NAV.map((n) => (
+          <Link
+            key={n.id}
+            to={n.to}
+            className={`topbar-link${active === n.id ? " active" : ""}`}
+            aria-current={active === n.id ? "page" : undefined}
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              {n.icon}
+            </svg>
+            <span>{n.label}</span>
+          </Link>
+        ))}
+      </nav>
+
+      <div className="topbar-meta">
+        <span
+          className="flex items-center gap-1.5"
+          title={conn.saved ? conn.base || "同源" : "尚未添加节点"}
         >
-          <StatusRing />
-          <span className="text-[15px] font-bold tracking-[0.14em] text-sidebar-foreground">
-            IriX<span className="text-(--brand)">-</span>web
-          </span>
-        </Link>
-      </SidebarHeader>
-
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {NAV.map((n) => (
-                <SidebarMenuItem key={n.id}>
-                  <SidebarMenuButton
-                    render={<Link to={n.to} />}
-                    isActive={active === n.id}
-                    tooltip={n.label}
-                    aria-current={active === n.id ? "page" : undefined}
-                    size="sm"
-                    className="text-(--muted) hover:text-(--ink)"
-                  >
-                    <svg
-                      width="15"
-                      height="15"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      {n.icon}
-                    </svg>
-                    <span>{n.label}</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-      </SidebarContent>
-
-      {/* 底部：连接状态 */}
-      <SidebarFooter>
-        <SidebarSeparator />
-        <div className="flex items-center gap-1.5 px-1 text-[11px]" title={conn.saved ? conn.base || "同源" : "尚未添加节点"}>
           <span className={`dot ${!conn.saved ? "stop" : online ? "run" : nodeError ? "stopx" : "busy"}`} />
-          <span className="min-w-0 flex-1 truncate text-(--muted) group-data-[collapsible=icon]:hidden">
-            {conn.saved ? conn.name : "未添加节点"}
+          <span className="hidden max-w-36 truncate md:inline">{conn.saved ? conn.name : "未添加节点"}</span>
+        </span>
+        {nodeError ? (
+          <span className="text-(--stop)" title={String(nodeError.message)}>连接失败</span>
+        ) : (
+          <span className="mono-num hidden lg:inline">
+            {overview?.system?.cpuUsage != null ? `CPU ${(Number(overview.system.cpuUsage) * 100).toFixed(0)}%` : ""}
+            {overview?.system?.cpuUsage != null && overview?.system?.memUsage != null ? " · " : ""}
+            {overview?.system?.memUsage != null ? `MEM ${(Number(overview.system.memUsage) * 100).toFixed(0)}%` : ""}
           </span>
-        </div>
-        <div className="flex items-center justify-between px-1 text-[11px] group-data-[collapsible=icon]:hidden">
-          <Link to="/nodes" className="text-(--dim) no-underline hover:text-(--muted) hover:underline">
-            节点管理 →
-          </Link>
-          <Link to="/settings" className="text-(--dim) no-underline hover:text-(--muted) hover:underline">
-            面板设置 →
-          </Link>
-        </div>
-        {/* 账户登录态：仅已通过账户系统登录时展示 */}
-        {hasToken && me?.username && (
-          <>
-            <SidebarSeparator />
-            <div className="flex items-center justify-between gap-1.5 px-1 text-[11px] group-data-[collapsible=icon]:hidden">
-              <Link
-                to="/accounts"
-                title="当前账户"
-                className="flex min-w-0 items-center gap-1.5 no-underline"
-              >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                  <circle cx="9" cy="7" r="4" />
-                </svg>
-                <span className="min-w-0 truncate text-(--muted)">
-                  {me.username}
-                  {me.isAdmin ? " · 管理员" : ""}
-                </span>
-              </Link>
-              <button
-                type="button"
-                title="退出账户登录"
-                className="flex-none border-0 bg-transparent p-0 text-(--dim) hover:text-(--stop)"
-                onClick={async () => {
-                  await apiLogout()
-                  toast("已退出账户登录")
-                }}
-              >
-                登出
-              </button>
-            </div>
-          </>
         )}
-      </SidebarFooter>
-      <SidebarRail />
-    </Sidebar>
+        {hasToken && me?.username && (
+          <span className="flex items-center gap-2">
+            <Link to="/accounts" title="当前账户" className="max-w-32 truncate">
+              {me.username}
+              {me.isAdmin ? " · 管理员" : ""}
+            </Link>
+            <button
+              type="button"
+              title="退出账户登录"
+              className="border-0 bg-transparent p-0 text-(--topbar-dim) hover:text-white"
+              onClick={async () => {
+                await apiLogout()
+                toast("已退出账户登录")
+              }}
+            >
+              登出
+            </button>
+          </span>
+        )}
+      </div>
+    </header>
   )
 }
 
 export function Layout({ children }) {
   const { parts } = useRoute()
-  const { overview, nodeError, instances } = usePanel()
+  const conn = useConn()
+  const { instances } = usePanel()
   const section = parts[0] || "dash"
-  const active = NAV.find((n) => n.id === section)?.id ?? "dash"
+  // 未添加任何节点时 App 会 fallback 到节点管理页：导航高亮与面包屑同步指向「节点」
+  const active = conn.saved ? (NAV.find((n) => n.id === section)?.id ?? "dash") : "nodes"
 
-  // 头部面包屑：实例详情显示昵称 + 标签页名（而不是一长串 UUID）
-  const crumb = useMemo(() => {
-    if (section !== "instances" || !parts[1]) return ""
+  // 面包屑：管理面板 / 栏目 / 实例昵称 + 标签页（实例详情不显示 UUID）
+  const crumbTail = useMemo(() => {
+    if (!conn.saved || section !== "instances" || !parts[1]) return ""
     const inst = (Array.isArray(instances) ? instances : []).find((i) => i.instanceUuid === parts[1])
     const name = inst?.config?.nickname || parts[1].slice(0, 8)
     const tab = parts[2] ? INSTANCE_TABS[parts[2]] ?? parts[2] : ""
     return tab ? `${name} / ${tab}` : name
-  }, [section, parts, instances])
+  }, [conn.saved, section, parts, instances])
 
   return (
-    <TooltipProvider>
-      <SidebarProvider className="h-svh">
-        <AppSidebar />
+    <div className="flex h-svh flex-col bg-(--bg)">
+      <TopBar />
 
-        <SidebarInset className="h-svh overflow-hidden">
-          {/* 顶栏：移动端抽屉开关 + 面包屑 + 节点指标 */}
-          <header className="flex h-[46px] flex-none items-center justify-between border-b border-(--line) bg-(--surface) px-5">
-            <div className="flex items-center gap-3">
-              <SidebarTrigger className="-ml-1.5 text-(--muted)" />
-              <span className="h-eyebrow">{TITLES[active]}</span>
-              {crumb && (
-                <>
-                  <span className="text-(--line-strong)">/</span>
-                  <span className="max-w-80 truncate text-xs text-(--muted)">{crumb}</span>
-                </>
-              )}
-            </div>
-            <div className="flex items-center gap-2.5 text-[11.5px] text-(--dim)">
-              {nodeError ? (
-                <span className="text-(--stop)" title={String(nodeError.message)}>连接失败</span>
-              ) : (
-                <span className="mono-num">
-                  {overview?.system?.cpuUsage != null ? `CPU ${(Number(overview.system.cpuUsage) * 100).toFixed(0)}%` : ""}
-                  {overview?.system?.cpuUsage != null && overview?.system?.memUsage != null ? " · " : ""}
-                  {overview?.system?.memUsage != null ? `MEM ${(Number(overview.system.memUsage) * 100).toFixed(0)}%` : ""}
-                </span>
-              )}
-            </div>
-          </header>
+      {/* 面包屑 */}
+      <div className="crumb-bar">
+        <div className="flex min-w-0 items-center">
+          <Link to="/">管理面板</Link>
+          <span className="crumb-sep">/</span>
+          <Link to={NAV.find((n) => n.id === active)?.to ?? "/"}>{TITLES[active]}</Link>
+          {crumbTail && (
+            <>
+              <span className="crumb-sep">/</span>
+              <span className="max-w-96 truncate text-(--muted)">{crumbTail}</span>
+            </>
+          )}
+        </div>
+      </div>
 
-          {/* key=路由段：切换页面时重挂载内容区，让 page-enter 动效每次切换都播放
-              （仅按「栏目/实例」粒度重挂载：同一实例内切换标签页不打断其状态） */}
-          <div
-            key={`${parts[0] ?? "dash"}/${parts[1] ?? ""}`}
-            className="page-enter min-h-0 flex-1 overflow-y-auto px-[22px] pt-5 pb-10"
-          >
-            {location.protocol === "file:" && (
-              <Alert variant="destructive" className="mb-3.5">
-                <TriangleAlertIcon className="size-4" />
-                <AlertTitle>不能直接双击打开 index.html</AlertTitle>
-                <AlertDescription>
-                  面板必须通过 HTTP 服务访问（file:// 下浏览器禁止发起 API 请求）。
-                  请用 <code>npm run dev</code>（开发）或 <code>npm run preview</code>（预览构建）启动后访问提示的地址。
-                </AlertDescription>
-              </Alert>
-            )}
-            {children}
-          </div>
-        </SidebarInset>
-      </SidebarProvider>
-    </TooltipProvider>
+      {/* key=路由段：切换页面时重挂载内容区，让 page-enter 动效每次切换都播放 */}
+      <main
+        key={`${parts[0] ?? "dash"}/${parts[1] ?? ""}`}
+        className="page-enter min-h-0 flex-1 overflow-y-auto px-6 pt-5 pb-10"
+      >
+        {location.protocol === "file:" && (
+          <Alert variant="destructive" className="mb-3.5">
+            <TriangleAlertIcon className="size-4" />
+            <AlertTitle>不能直接双击打开 index.html</AlertTitle>
+            <AlertDescription>
+              面板必须通过 HTTP 服务访问（file:// 下浏览器禁止发起 API 请求）。
+              请用 <code>npm run dev</code>（开发）或 <code>npm run preview</code>（预览构建）启动后访问提示的地址。
+            </AlertDescription>
+          </Alert>
+        )}
+        {children}
+      </main>
+    </div>
   )
 }

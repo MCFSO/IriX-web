@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react"
+import { Play, RotateCw, Square, X } from "lucide-react"
 import { usePanel, Button, Confirm, ErrorCard, Spinner, StatusBadge, Tabs, toast, toastError } from "../components/ui"
 import { Link, useRoute } from "../lib/router"
 import { get } from "../lib/api"
@@ -72,12 +73,15 @@ export default function InstanceDetail({ uuid }) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12, height: "100%" }}>
-      {/* 头部 */}
+      {/* 头部：图标 + 名称 + 状态（左） / 操作按钮（右） */}
       <div style={{ display: "flex", alignItems: "flex-start", gap: 14, flexWrap: "wrap" }}>
         <div style={{ flex: 1, minWidth: 260 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <Link to="/instances" className="link" title="返回实例列表" style={{ fontSize: 15 }}>←</Link>
-            <span className="h-title" style={{ fontSize: 17 }}>{inst.config?.nickname || "未命名"}</span>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--ink)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+              <path d="M9 22V12h6v10" />
+            </svg>
+            <span className="page-title">{inst.config?.nickname || "未命名"}</span>
             <StatusBadge code={inst.status} />
           </div>
           <div className="mono-num" style={{ color: "var(--dim)", fontSize: 11.5, marginTop: 6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -85,25 +89,29 @@ export default function InstanceDetail({ uuid }) {
             {inst.config?.cwd ? ` · ${inst.config.cwd}` : ""}
           </div>
         </div>
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {s === 0 && (
             <Button variant="run" disabled={!!pending} onClick={() => act("open", "启动中…")}>
-              ▶ 启动
+              <Play size={13} /> 启动
             </Button>
           )}
           {(s === 3 || s === 1) && (
             <Button disabled={!!pending} onClick={() => act("stop", "已发送停止命令")}>
-              ■ 停止
+              <Square size={13} /> 关闭
             </Button>
           )}
           {(s === 3 || s === 1) && (
             <Button disabled={!!pending} onClick={() => act("restart", "重启中…")}>
-              ↻ 重启
+              <RotateCw size={13} /> 重启
             </Button>
           )}
           {(s === 3 || s === 2 || s === 1) && (
-            <Button variant="danger" disabled={!!pending} onClick={() => setKillConfirm(true)}>
-              ⚡ 强制终止
+            <Button
+              disabled={!!pending}
+              onClick={() => setKillConfirm(true)}
+              className="border-red-500/40 bg-transparent text-red-600 shadow-none hover:bg-red-500/10 hover:text-red-600"
+            >
+              <X size={13} /> 终止
             </Button>
           )}
           {pending && <span style={{ alignSelf: "center", fontSize: 11.5, color: "var(--warn)" }}>操作中…</span>}
