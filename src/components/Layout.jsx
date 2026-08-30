@@ -1,10 +1,12 @@
-import { useMemo } from "react"
+import { useMemo, useState, useEffect } from "react"
 import { Link, useRoute } from "../lib/router"
 import { usePanel, toast } from "./ui"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { getNodes, probeBase, setActiveNode } from "../lib/api"
 import { useConn, useAccount } from "../lib/hooks"
 import { logout as apiLogout } from "../lib/api"
-import { TriangleAlertIcon } from "lucide-react"
+import { ChevronDownIcon, TriangleAlertIcon } from "lucide-react"
 
 /* ============================================================
    主布局：黑色顶部导航（MCSManager 风格）+ 面包屑 + 浅色内容区
@@ -44,6 +46,90 @@ const INSTANCE_TABS = {
   logs: "日志",
   plugins: "插件",
   settings: "设置",
+}
+
+/* ============================================================
+   顶栏节点快切：点当前节点名弹出全部节点，选中即切换
+   ============================================================ */
+function NodeSwitcher({ online, nodeError }) {
+  const conn = useConn()
+  const [open, setOpen] = useState(false)
+  const [probes, setProbes] = useState({}) // id → "reachable" | "down"
+  // 打开期间渲染时直接读取节点列表（localStorage 读取无副作用），关闭时不读
+  const nodes = open ? getNodes() : []
+
+  // 打开时并行探测非激活节点可达性
+  useEffect(() => {
+    if (!open) return
+    const targets = getNodes().filter((n) => n.id !== conn.id)
+    let alive = true
+    Promise.allSettled(targets.map((n) => probeBase(n.base))).then((rs) => {
+      if (!alive) return
+      const out = {}
+      targets.forEach((n, i) => {
+        const r = rs[i]
+        out[n.id] = r.status === "fulfilled" && r.value.reachable ? "reachable" : "down"
+      })
+      setProbes(out)
+    })
+    return () => {
+      alive = false
+    }
+  }, [open, conn.id])
+
+  const doSwitch = (id) => {
+    setOpen(false)
+    if (id === conn.id) return
+    setActiveNode(id)
+    toast("已切换节点")
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        className="topbar-node-btn"
+        title="切换节点"
+      >
+        <span className={`dot ${!conn.saved ? "stop" : online ? "run" : nodeError ? "stopx" : "busy"}`} />
+        <span className="max-w-36 truncate">{conn.saved ? conn.name : "未添加节点"}</span>
+        <ChevronDownIcon size={12} className="opacity-60" />
+      </PopoverTrigger>
+      <PopoverContent align="end" sideOffset={8} className="w-64 rounded-xl p-1.5">
+        <div className="px-2.5 pt-1.5 pb-1 text-[10.5px] font-semibold tracking-[0.18em] text-(--dim)">
+          切换节点
+        </div>
+        <div className="flex flex-col gap-0.5">
+          {nodes.map((n) => {
+            const active = n.id === conn.id
+            const state = active ? (nodeError ? "down" : online ? "reachable" : null) : probes[n.id] ?? null
+            return (
+              <button
+                key={n.id}
+                type="button"
+                className={`node-pop-item${active ? " active" : ""}`}
+                onClick={() => doSwitch(n.id)}
+              >
+                <span className={`dot ${state === "reachable" ? "run" : state === "down" ? "stopx" : "stop"}`} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[12.5px] font-semibold text-(--ink)">{n.name}</span>
+                  <span className="mono-num block truncate text-[10.5px] text-(--dim)">{n.base || "同源"}</span>
+                </span>
+                {active && <span className="flex-none text-[10.5px] text-(--brand)">当前</span>}
+              </button>
+            )
+          })}
+          {nodes.length === 0 && (
+            <div className="px-2.5 py-3 text-center text-[12px] text-(--dim)">还没有节点</div>
+          )}
+        </div>
+        <div className="mt-1 border-t border-(--line) pt-1">
+          <Link to="/nodes" className="node-pop-item" onClick={() => setOpen(false)}>
+            <span className="text-[12px] text-(--muted)">管理节点 →</span>
+          </Link>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
 }
 
 function TopBar() {
@@ -89,13 +175,7 @@ function TopBar() {
       </nav>
 
       <div className="topbar-meta">
-        <span
-          className="flex items-center gap-1.5"
-          title={conn.saved ? conn.base || "同源" : "尚未添加节点"}
-        >
-          <span className={`dot ${!conn.saved ? "stop" : online ? "run" : nodeError ? "stopx" : "busy"}`} />
-          <span className="hidden max-w-36 truncate md:inline">{conn.saved ? conn.name : "未添加节点"}</span>
-        </span>
+        <NodeSwitcher online={online} nodeError={nodeError} />
         {nodeError ? (
           <span className="text-(--stop)" title={String(nodeError.message)}>连接失败</span>
         ) : (

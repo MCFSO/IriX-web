@@ -16,17 +16,17 @@ export default function Nodes() {
   const [busy, setBusy] = useState(false)
   const [testMsg, setTestMsg] = useState({})
 
-  // 后台探测非激活节点的可达性（20s 一轮）
+  // 后台探测非激活节点的可达性（20s 一轮，并行）
   useEffect(() => {
     const tick = async () => {
       const list = getNodes()
       const active = getActiveId()
-      const out = {}
-      for (const n of list) {
-        if (n.id === active) continue
-        out[n.id] = (await probeBase(n.base)).reachable ? "reachable" : "down"
-      }
-      setProbes(out)
+      const targets = list.filter((n) => n.id !== active)
+      const rs = await Promise.allSettled(targets.map((n) => probeBase(n.base)))
+      setProbes(Object.fromEntries(targets.map((n, i) => {
+        const r = rs[i]
+        return [n.id, r.status === "fulfilled" && r.value.reachable ? "reachable" : "down"]
+      })))
     }
     tick()
     const t = setInterval(tick, 20000)

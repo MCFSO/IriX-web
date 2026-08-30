@@ -1,9 +1,111 @@
-import { useMemo } from "react"
-import { usePanel, ErrorCard, PageHead, Spark, StatusBadge, Empty, Progress } from "../components/ui"
+import { useEffect, useMemo, useState } from "react"
+import { usePanel, ErrorCard, PageHead, Spark, StatusBadge, Empty, Progress, toast } from "../components/ui"
 import { Link } from "../lib/router"
+import { get, getNodes, setActiveNode } from "../lib/api"
+import { useConn } from "../lib/hooks"
 import { fmtRate, fmtSize, fmtUptime } from "../lib/format"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+
+/* 全节点健康摘要：并行拉取各节点概览与实例数，点击切换节点（仅多节点时显示） */
+function FleetStrip() {
+  const conn = useConn()
+  const [items, setItems] = useState(null) // [{ id, name, base, online, cpu, mem, running, total }]
+
+  useEffect(() => {
+    let alive = true
+    const tick = async () => {
+      const list = getNodes()
+      if (list.length < 2) {
+        if (alive) setItems(null)
+        return
+      }
+      const rs = await Promise.allSettled(
+        list.map(async (n) => {
+          const c = { base: n.base, apikey: n.apikey }
+          const ov = await get("/api/overview", { conn: c, timeoutMs: 6000 })
+          let running = null
+          let total = null
+          try {
+            const inst = await get("/api/service/remote_service_instances?page=1&page_size=300", { conn: c, timeoutMs: 8000 })
+            const arr = Array.isArray(inst?.data) ? inst.data : Array.isArray(inst) ? inst : []
+            total = arr.length
+            running = arr.filter((i) => Number(i.status) === 3).length
+          } catch {
+            /* 实例数获取失败不影响在线状态显示 */
+          }
+          return {
+            id: n.id,
+            name: n.name,
+            base: n.base,
+            online: true,
+            cpu: ov?.system?.cpuUsage != null ? Number(ov.system.cpuUsage) * 100 : null,
+            mem: ov?.system?.memUsage != null ? Number(ov.system.memUsage) * 100 : null,
+            running,
+            total,
+          }
+        }),
+      )
+      if (!alive) return
+      setItems(
+        rs.map((r, i) =>
+          r.status === "fulfilled"
+            ? r.value
+            : { id: list[i].id, name: list[i].name, base: list[i].base, online: false, cpu: null, mem: null, running: null, total: null },
+        ),
+      )
+    }
+    tick()
+    const t = setInterval(tick, 30000)
+    return () => {
+      alive = false
+      clearInterval(t)
+    }
+  }, [])
+
+  if (!items || items.length < 2) return null
+
+  const switchTo = (id) => {
+    if (id === conn.id) return
+    setActiveNode(id)
+    toast("已切换节点")
+  }
+
+  return (
+    <Card style={{ marginBottom: 12 }}>
+      <CardContent style={{ padding: "12px 16px" }}>
+        <div className="h-eyebrow" style={{ marginBottom: 9 }}>全部节点 · {items.length}</div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {items.map((n) => {
+            const active = n.id === conn.id
+            return (
+              <button
+                key={n.id}
+                type="button"
+                className={`fleet-chip${active ? " active" : ""}`}
+                title={active ? "当前节点" : `切换到「${n.name}」`}
+                onClick={() => switchTo(n.id)}
+              >
+                <span className={`dot ${n.online ? "run" : "stopx"}`} />
+                <span style={{ textAlign: "left" }}>
+                  <span style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: "var(--ink)" }}>
+                    {n.name}
+                    {active && <span style={{ color: "var(--brand)", marginLeft: 6, fontSize: 10.5 }}>当前</span>}
+                  </span>
+                  <span className="mono-num" style={{ display: "block", fontSize: 10.5, color: "var(--dim)", marginTop: 1 }}>
+                    {n.online
+                      ? `${n.cpu != null ? `CPU ${n.cpu.toFixed(0)}%` : "在线"}${n.total != null ? ` · 运行 ${n.running ?? "?"}/${n.total}` : ""}`
+                      : "不可达"}
+                  </span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
 
 function StatCard({ label, value, sub, spark, color, progress }) {
   return (
@@ -45,6 +147,8 @@ export default function Dashboard() {
       />
 
       {nodeError && <ErrorCard error={nodeError} retry={() => location.reload()} />}
+
+      <FleetStrip />
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 12 }}>
         <StatCard

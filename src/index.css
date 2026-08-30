@@ -280,6 +280,69 @@ body {
   color: #fff;
 }
 
+/* 顶栏节点快切按钮 */
+.topbar-node-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--topbar-ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  max-width: 220px;
+}
+.topbar-node-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* 快切下拉条目 */
+.node-pop-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.node-pop-item:hover {
+  background: var(--raised);
+}
+.node-pop-item.active {
+  background: var(--brand-soft);
+}
+
+/* 总览页全节点健康摘要条 */
+.fleet-chip {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.fleet-chip:hover {
+  border-color: var(--line-strong);
+  background: var(--raised);
+}
+.fleet-chip.active {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
 /* ============ 面包屑 ============ */
 .crumb-bar {
   display: flex;
