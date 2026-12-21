@@ -1,81 +1,44 @@
-# ============================================================
-# IriX-web 前端 .gitignore
-# （IriX-Node 守护进程为独立仓库，自带 .gitignore；此处仅在其被并入父仓库时
-#   兜底忽略其二进制与本地数据，见文件末尾「IriX-Node 本地产物」一节）
-# ============================================================
-
-# ---------- 依赖 ----------
-node_modules
-.pnp
+# dependencies
+/node_modules
+/.pnp
 .pnp.*
-.yarn
 
-# ---------- 构建产物 ----------
-dist
-dist-ssr
-*.local
-*.tsbuildinfo
-*.tsbuildinfo.*
+# next.js
+/.next/
+/out/
+next-env.d.ts
 
-# Vite 缓存（node_modules 已整体忽略，此处显式列出以防单独保存）
-node_modules/.vite
-.vite
-.turbo
+# cloudflare workers (opennext adapter)
+/.open-next/
+/.wrangler/
+.dev.vars
+cloudflare-env.d.ts
 
-# ---------- 环境变量 / 密钥（本地，切勿提交） ----------
-.env
-.env.*
-!.env.example
-!.env.sample
+# production
+/build
 
-# ---------- 日志 ----------
-logs
-*.log
+# misc
+.DS_Store
+*.pem
+Thumbs.db
+
+# debug
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
+.pnpm-debug.log*
 
-# ---------- 测试 / 覆盖率产物 ----------
-coverage
-.nyc_output
-*.test.snap
+# env
+.env
+.env*.local
 
-# ---------- 本地测试产物（节点数据 / 浏览器 profile / 测试文件） ----------
-dev-node-data
-dev-test-cwd
-dev-test-*.json
-dev-test-*.bin
-.chrome-profile
-config.json
+# typescript
+*.tsbuildinfo
 
-# ---------- 编辑器 / IDE ----------
+# eslint
+/.eslintcache
+
+# editor
 .vscode/*
 !.vscode/extensions.json
 .idea
-*.swp
-*.swo
-*~
-.DS_Store
-Thumbs.db
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-
-# ============================================================
-# IriX-Node 本地产物（仅当父仓库一并纳入 IriX-Node 时生效；
-# 若以独立仓库管理，以其自身 .gitignore 为准）
-# ============================================================
-IriX-Node/*.exe
-IriX-Node/auth.hash
-IriX-Node/config.json
-IriX-Node/logs/
-IriX-Node/tmp*
-IriX-Node/**/*.tmp
-
-# ---------- 本地 AI 工具状态（非项目产物，勿提交） ----------
-.mimosa/
-.zcode/

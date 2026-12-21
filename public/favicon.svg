@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-  <rect width="120" height="120" rx="18" fill="#0a0e14"/>
-  <circle cx="60" cy="60" r="40" fill="none" stroke="#2e3a4d" stroke-width="3"/>
-  <circle cx="60" cy="60" r="40" fill="none" stroke="#e8a15c" stroke-width="3" stroke-linecap="round"
-          stroke-dasharray="188 63" transform="rotate(-90 60 60)"/>
-  <circle cx="60" cy="60" r="15" fill="none" stroke="#2e3a4d" stroke-width="1.5"/>
-  <circle cx="60" cy="60" r="6.5" fill="#e8ecf2"/>
-</svg>

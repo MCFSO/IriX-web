@@ -1,178 +1,189 @@
-# IriX-web
+# IriX Console
 
-IriX Node 守护进程（[`IriX-Node/`](https://github.com/MCFSO/IriX-Node)）的 Web 管理面板。React 19 + Vite + Tailwind CSS 4，UI 基于 **shadcn 组件库**（base-rhea 风格 + neutral 配色，@base-ui/react 底层），深色主题。
+**Next.js 16（App Router）+ React 19 + Ant Design 6 + TypeScript** 写的 IriX-Node 控制台。
 
-## 快速开始（打开就能用）
+按 [IriX-Node Apifox 文档](https://r1huwivczo.apifox.cn/llms.txt) 实现，浏览器只跟本站的 BFF 通信，
+令牌不进浏览器脚本、后端不用开 CORS，可直接部署到 **Cloudflare Workers**。
 
-```powershell
+```
+浏览器  ──►  /api/irix/*（白名单 BFF，注入 Authorization: Bearer）  ──►  IriX-Node
+```
+
+**鉴权只有一种方式：账号登录。** 未登录访问任何页面都会被 307 到 `/login?next=...`，登录后回跳原页。
+
+## 一、接入自己的节点：只填一个地址
+
+### 方式 A：改配置文件
+
+```ts
+// irix.config.ts
+const config: IrixConfig = {
+  apiBaseUrl: 'https://irix.example.com', // 你的 IriX-Node 地址
+  timeoutMs: 10000,                       // 可省略
+};
+```
+
+### 方式 B：环境变量（优先级更高，Workers / 容器推荐）
+
+| 变量 | 作用 | 默认 |
+| --- | --- | --- |
+| `IRIX_API_BASE_URL` | 节点地址，可省略 `http://` | 空（= 未配置） |
+| `IRIX_TIMEOUT_MS` | 请求超时（毫秒） | `10000` |
+| `IRIX_COOKIE_SECURE` | 设为 `1` 时 Cookie 带 `Secure`（HTTPS 部署） | 关闭（兼容内网 HTTP） |
+| `IRIX_CONSOLE_WS` | 实时控制台 WebSocket 开关，`0` 表示关闭并回退轮询 | 开启 |
+| `IRIX_WS_BASE_URL` | 浏览器直连的 WS 基地址（默认由 `IRIX_API_BASE_URL` 推导） | 同 API 地址 |
+
+解析顺序：**运行时环境变量 → `irix.config.ts` → 空**。每次请求重新读取，Workers 上改 var/secret 不用改代码。
+
+## 二、本地跑起来
+
+```bash
 npm install
-npm run dev        # 打开 http://localhost:5173
+npm run mock            # 本地 mock 节点 http://127.0.0.1:23333（admin / admin123）
+npm run dev             # 另开终端，http://localhost:3000
 ```
-
-1. 打开即进入面板；首次使用没有任何节点时，会直接落在侧边栏「**节点**」页；
-2. 点「+ 添加节点」：表单会**自动探测节点**（同源 → `/node-api` 开发代理依次尝试）并自动填好地址；
-3. 填上密钥即可：节点用 `-apikey xxx` 启动就填 `xxx`；否则填节点启动日志里打印的**配对码**；未启用认证可留空；
-4. 点「添加并连接」——完成，总览/实例等数据随之出现。
-
-> **管理多个节点**：侧边栏「节点」页随时「+ 添加节点」（名称 + 地址 + 密钥），一键切换当前节点；总览/实例/审计等所有数据随切换整体刷新。每个节点凭据独立保存，保险库解锁令牌按节点隔离。
->
-> 忘记配对码：删除节点数据目录下的 `auth.hash` 重启节点即生成新配对码（添加节点表单里有折叠指引）。
-> `IRIX_NODE_URL` 环境变量可改开发代理目标：
-> ```powershell
-> $env:IRIX_NODE_URL = "http://192.168.1.5:23333"
-> npm run dev
-> ```
-
-## 常见问题
-
-| 现象 | 原因与处理 |
-| --- | --- |
-| 双击打开 `dist/index.html` 完全不能用 | 浏览器禁止 file:// 下发请求。用 `npm run dev` / `npm run preview`，或由任意 HTTP 服务托管 `dist/` |
-| 直连节点地址报「跨源策略拦截」 | 新版节点已内置 CORS 中间件，跨源直连可用；仍报拦截说明节点二进制是旧版 → 更新节点，或改用同源代理（留空或 `/node-api`） |
-| 报「API 密钥无效」 | 密钥不对。见添加节点表单里「找不到密钥」折叠说明（apikey / 配对码 / 重置方法） |
-| 面板 HTTPS 而节点是 http:// | 浏览器拦截混合内容。给节点开 `-tls-mode` 用 https:// 地址，或走同源 HTTPS 反代 |
-| 提示「节点不可达」 | 节点未启动 / 地址端口不对 / 防火墙。节点在别的机器上要填局域网 IP 并让节点 `-bind 0.0.0.0` |
-
-## 功能
-
-| 页面 | 能力 |
-| --- | --- |
-| 总览 | 节点 CPU/内存/磁盘/网络实时指标（自采样曲线）、实例状态速览、节点信息 |
-| 实例 | 创建 / 导入目录 / 编辑 / 删除、启动 / 停止 / 重启 / 强杀、搜索筛选 |
-| 实例·终端 | WebSocket 实时控制台（断线 `since` 补发、ANSI 着色、命令历史、轮询回退） |
-| 实例·文件 | 浏览 / 上传 / 下载（票据直连）/ 在线编辑 / 重命名 / 复制 / 打包 / 解压 / 回收站 |
-| 实例·备份 | 快照（任务化进度）/ 下载 / 恢复 / 删除 |
-| 实例·监控 | 进程 CPU/内存/网络、在线玩家、TPS、15 分钟历史曲线 |
-| 实例·日志 | 历史日志（tail/全部）、关键词检索、清空 |
-| 实例·插件 | plugins/ 与 mods/ 目录 jar 元数据（名称/版本/图标/描述） |
-| 实例·设置 | 完整 `InstanceConfig` 编辑（事件任务、编码、探测等） |
-| 容器 | 能力探测；Docker（容器/镜像/卷/网络，创建/构建/拉取/日志/执行/统计/克隆/限额）；Bastille（发行版 bootstrap、jail 管理、rdr 端口转发） |
-| 隧道 | FRP 隧道：frpc 二进制上传、openfrp / sakurafrp / 自建 frps 配置、启停与日志 |
-| 集群 | 对等节点、同步区（/mirrors）浏览与上传下载、节点间实例数据拉取（进度轮询） |
-| 保险库 | 初始化向导（TOTP + 恢复令牌 + 证书签名绑定）、解锁、用户列表、改密、数据迁移进度、加密备份导出 |
-| 审计 | 节点审计日志查看（tail/since 增量、自动刷新、导出）。依赖后端接口 `GET /api/audit/log`，规格与参考实现见 [`docs/backend-requirements.md`](./docs/backend-requirements.md)（由后端侧实现；未实现时页面显示「版本过旧」提示卡片） |
-| 节点 | **多节点管理**：按需添加/编辑/移除节点（名称+地址+密钥）、一键切换当前节点、后台可达性探测 |
-| 设置 | 安全状态评估、负载调谐状态、节点信息 |
-
-## 开发
 
 ```powershell
-npm install
-npm run dev      # http://localhost:5173
+# PowerShell：指向 mock 或你自己的节点
+$env:IRIX_API_BASE_URL='http://127.0.0.1:23333'; npm run dev
 ```
 
-面板通过 `/node-api` 前缀代理访问节点 API。代理目标默认 `http://127.0.0.1:12346`，可用环境变量覆盖：
+## 三、功能模块
 
-```powershell
-$env:IRIX_NODE_URL = "http://192.168.1.5:23333"
-npm run dev
+| 页面 | 覆盖端点 | 能力 |
+| --- | --- | --- |
+| `/login` | `POST /api/auth/login` | 账号登录，令牌写入 httpOnly Cookie，支持 `?next=` 回跳 |
+| `/` 概览 | `/api/mode`、`/api/overview`、`/api/service/remote_service_instances` | 模式/版本/主机名、CPU 与内存走势、远程节点、进程与访问统计 |
+| `/instances` | `/api/service/remote_service_instances` | 昵称搜索、分页、状态、玩家数、目录占用、行内启停 |
+| `/instances/[uuid]` | 实例 8 个端点 | 控制台输出、历史日志（关键词查询/清空）、监控指标（采样曲线）、文件管理、插件元数据、备份与快照、原始配置 |
+| 实例操作 | `/api/protected_instance/*` | 启动、停止、重启、强制终止、发送命令 |
+| 文件 | `/api/files/*` | 列目录、读写文件、新建目录/文件、删除、移动、复制、压缩/解压、下载/上传票据、回收站（列表/恢复/清空） |
+| `/containers` | 容器 / 镜像 / 卷 / 网络 共 22 个端点 | 容器增删启停重启强杀、日志、`exec`、资源统计、克隆、导出、资源限制；镜像拉取/构建（进度轮询）/导入/删除；数据卷与网络；节点归档创建/上传/恢复 |
+| `/jails` | Bastille 18 个端点 | jail 列表/创建/启停重启/销毁、控制台、`cmd` 执行、jail 内文件浏览与读取、端口转发增删、已 bootstrap 发行版 |
+| `/frp` | FRP 7 个端点 | frpc 状态与二进制上传、隧道创建（OpenFRP / SakuraFrp / 自建 TOML）、启停、删除、日志 |
+| `/system` | 系统 14 个端点 | 运行模式查看/切换、时间系统（Roughtime 质量/偏差/服务器明细/立即同步）、负载调谐、审计日志、DDoS 防御（统计/封禁/解封）、Java 运行时（安装进度/卸载）、配对与发现（轮换配对码/撤销后端/可配对性探测） |
+| `/cluster` | 集群 / 管理后端 / 保险库 7 个端点 | 集群角色与对等节点、同步区文件树、已登记 Daemon 聚合视图、保险库状态与锁定 |
+| `/accounts` | `GET/POST/DELETE /api/accounts`、`/api/accounts/catalog`、`/api/accounts/password`、`/api/accounts/permissions` | 账户列表、新建/删除、重置密码、端点级权限开关（整组/单条） |
+| `/settings` | `accounts/me`、`/api/mode` | 连接来源、探测延迟、登录会话、按分组列出的全部已登记端点 |
+
+- 登录闸门在页面级实现（`requireSession()`），只读 Cookie 不请求后端。
+- 实例的 `daemonId` 来自实例自身数据，配置里不需要填；详情页也支持 `?daemonId=` 覆盖。
+- **端点登记制**：`lib/irix/endpoints.ts` 里登记了 ~110 个「方法 + 路径」组合（含 `{id}` 路径参数），
+  BFF 只放行登记过的组合，不做任意转发；支持 GET/POST/PUT/DELETE 与 multipart 透传。
+
+## 四、部署到 Cloudflare Workers
+
+```bash
+npx wrangler login          # 首次
+npm run preview             # 本地 workerd 预览（读 .dev.vars）
+npm run deploy              # 构建并发布
 ```
 
-添加节点时「节点地址」填 `/node-api` 即可走代理；`npm run preview` 时同样可用。
-新版节点已内置 CORS（回显 Origin + 凭据、预检直通），因此**跨源直连也直接可用**：
-「节点地址」直接填 `http(s)://节点IP:端口` 即可，无需代理。
-
-## 生产部署
-
-构建产物是纯静态文件（`dist/`），用任意反向代理托管，并把 `/api`、`/download`、`/upload`（含 WebSocket）转发到节点：
-
-```powershell
-npm run build    # 输出 dist/（构建时自动注入 CSP 与 Referrer-Policy）
+```bash
+npx wrangler secret put IRIX_API_BASE_URL   # 例如 https://irix.example.com
+npx wrangler secret put IRIX_COOKIE_SECURE  # 建议填 1
 ```
 
-**Nginx 示例**（面板与节点同域，添加节点时「节点地址」留空；含安全加固）：
+- `wrangler.jsonc` — Worker 名称、`main: .open-next/worker.js`、静态资源绑定、`vars`
+- `open-next.config.ts` — OpenNext 适配配置
+- `.dev.vars.example` — 本地预览变量模板
 
-```nginx
-server {
-    # 显式 server_name：只有该域名可达面板（防 DNS rebinding，见下方安全模型）
-    server_name panel.example.com;
-    listen 80;
-    # 全站跳 HTTPS（建议）
-    return 301 https://$host$request_uri;
-}
+> **网络注意**：Worker 跑在 Cloudflare 边缘，`IRIX_API_BASE_URL` 必须是 Worker 能访问到的地址
+> （公网域名或 Cloudflare Tunnel / FRP 地址）。内网裸 IP、`127.0.0.1` 只在本机 `npm run preview` 时可用。
 
-server {
-    server_name panel.example.com;
-    listen 443 ssl;
-    ssl_certificate     /etc/letsencrypt/live/panel.example.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/panel.example.com/privkey.pem;
-
-    root /srv/irix-web/dist;
-    index index.html;
-
-    # 安全响应头（构建产物已带 CSP/Referrer-Policy meta，这里再加一层）
-    add_header X-Content-Type-Options nosniff always;
-    add_header X-Frame-Options DENY always;
-    add_header Referrer-Policy no-referrer always;
-
-    location / {
-        try_files $uri /index.html;   # hash 路由
-    }
-    location /api/ {
-        proxy_pass http://127.0.0.1:12346;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";   # 控制台 WebSocket
-        client_max_body_size 2g;                 # 大文件上传
-    }
-    location /download/ { proxy_pass http://127.0.0.1:12346; }
-    location /upload/   { proxy_pass http://127.0.0.1:12346; }
-}
-
-# 其他 Host 一律拒绝（DNS rebinding 防护）
-server { listen 80 default_server; listen 443 ssl default_server; return 444; }
-```
-
-> 节点建议只监听回环（`-bind 127.0.0.1`），由反代对外提供服务；
-> 若节点启用 TLS（`-tls-mode auto`），把 `proxy_pass` 换成 `https://` 即可（自签证书需在反代层处理信任）。
-
-## 安全模型（重要）
-
-**CORS 不是服务端访问控制。** 它只限制「浏览器跨源读取响应」；curl/脚本不受约束。
-新版节点已内置 CORS 中间件（有 Origin 时回显来源 + 凭据、预检 204 直通、暴露
-Content-Disposition），因此面板支持三种连接形态：
-
-- **同源反代**（推荐生产拓扑）：面板与节点同域，浏览器同源策略天然隔离跨站访问；
-- **开发代理**：vite 的 `/node-api` 前缀，开发/预览即开即用；
-- **跨源直连**：节点地址直接填 `http(s)://host:port`。
-
-跨源直连可用后，**API 密钥成为浏览器侧的第一道也是主要防线**——任何网页都无法凭空
-获得你的密钥；但密钥一旦泄露（或节点未启用认证），任何网页都能操控节点。因此：
-
-1. **HTTPS**：面板与节点之间的流量必须加密（节点 `-tls-mode auto/manual`；反代上证书）。面板在明文 HTTP 非回环场景下会给出警告（设置页「安全状态」）。
-2. **密钥传输**：面板所有 API 请求用 `X-Api-Key` 请求头携带密钥（不进 URL/访问日志/浏览器历史）；仅 WebSocket 握手因浏览器 API 限制走 URL 查询参数。密钥只存本机浏览器 localStorage，移除节点即清除。
-3. **密钥强度与轮换**：`-apikey` 用高强度随机串；配对码同理，且泄露后删除 `{data}/auth.hash` 重启即可重置。节点审计日志（`{data}/logs/audit.log`）会把查询参数中的 apikey 打码，建议定期查阅。
-4. **Host 校验防 DNS rebinding**（同源反代部署时）：恶意网页可通过 DNS rebinding 让浏览器带着你的域名访问 127.0.0.1。上面 Nginx 配置用显式 `server_name` + `default_server return 444` 拒绝非本域名请求。
-5. **纵深防御**：构建产物自带 CSP（`script-src 'self'`，无第三方脚本；`connect-src` 因直连模式放开 http/ws 等 scheme）与 `Referrer-Policy: no-referrer`；面板输出全部经 React 转义，无 `dangerouslySetInnerHTML` 注入点。
-6. **强认证**：多用户/敏感数据场景启用保险库（`-vault`，TOTP+密码+证书签名三重认证，数据落盘加密）；面板保险库页已实现完整初始化/解锁流程（预检直通设计保证保险库锁定时仍能解锁）。
-7. **暴露面最小化**：不要把节点端口直接暴露公网；需要远程访问时优先走带 TLS 的反向代理。
-
-## API 契约文档
-
-开发期间从后端源码逐字段提取的契约文档位于 [`docs/api/`](./docs/api/)：
-
-- `01-instance-core.md` —— 实例 CRUD/生命周期/控制台 WS/日志/指标/插件
-- `02-files-storage.md` —— 文件管理、票据直连、回收站、备份快照、JDK/核心下载
-- `03-containers.md` —— Docker 与 Bastille 全端点
-- `04-vault-cluster-frp.md` —— 保险库、集群、FRP 隧道
-
-## 已知后端问题
-
-> 后端（`IriX-Node/`）由维护者自行实现；下面两个问题已连同完整契约与参考实现写入
-> [`docs/backend-requirements.md`](./docs/backend-requirements.md)，前端不做任何后端代码改动。
-
-- **审计日志接口缺失**：前端「审计」页需要 `GET /api/audit/log`（tail/since，只读）。接口规格与可直接采纳的参考实现见 `docs/backend-requirements.md` P0；实现后审计页自动可用。
-- **集群同步区相对路径 bug**：`GET /api/cluster/files/list` 与 `GET /api/cluster/sync/list` 在节点以**相对路径** `-data` 启动时会把同步区根拼接两次（`dev-node-data\mirrors\dev-node-data\mirrors`）。用绝对路径 `-data` 启动即正常。定位与修复建议见 `docs/backend-requirements.md` P1。
-- `/api/instance/plugins` 空实例返回 `items: null`（前端已做容错）。
-
-## 项目结构
+## 五、目录结构
 
 ```
-src/
-  lib/          api 客户端（连接/认证/票据）、hash 路由、hooks、ANSI、TOTP/证书签名
-  components/   布局（侧边栏 + 虹膜状态环）、共享组件层（shadcn 封装，保持原 API）、实例表单
-  components/ui/ shadcn 组件（card/table/dialog/tabs/badge/select/checkbox/alert/sonner 等 19 个）
-  pages/        各功能页（全部基于 shadcn 组件）；containers/ 为 Docker/Bastille 标签页
-docs/api/       后端 API 契约文档
+irix.config.ts                 # ★ 唯一需要改的连接配置
+wrangler.jsonc / open-next.config.ts / .dev.vars.example
+tools/
+  mock-irix.mjs                # 本地 mock IriX-Node（admin / admin123）
+  mock-extras.mjs              # 系统/容器/FRP/Bastille 等扩展端点夹具
+app/
+  layout.tsx                   # RootLayout：读配置 + 账户，注入 AppShell
+  providers.tsx                # ConfigProvider 主题 / zhCN / AntdApp / 明暗模式
+  page.tsx                     # 概览
+  instances/page.tsx           # 实例列表
+  instances/[uuid]/page.tsx    # 实例详情（8 个并行请求，部分失败不影响整页）
+  containers/page.tsx          # 容器 / 镜像 / 卷 / 网络 / 归档
+  jails/page.tsx               # Bastille jail
+  frp/page.tsx                 # FRP 隧道
+  system/page.tsx              # 运行模式 / 时间 / 负载 / 审计 / 防御 / Java / 配对
+  cluster/page.tsx             # 集群 / 管理后端 / 保险库
+  accounts/page.tsx            # 账户管理（管理员）
+  settings/page.tsx            # 连接诊断与端点清单
+  login/page.tsx               # 登录
+  api/session/login|logout     # 会话路由（写 / 清 httpOnly Cookie）
+  api/irix/[...path]/route.ts  # BFF 白名单代理（GET/POST/PUT/DELETE + multipart）
+  api/console/ticket/route.ts  # 实时控制台 WS 票据（服务端读 Cookie 换直连地址）
+components/
+  AppShell.tsx                 # 侧栏（8 个模块）+ 顶栏 + 面包屑 + 账户菜单
+  containers/…                 # 各页面 View
+  instance/…                   # 实例详情子 Tab（日志/指标/插件/备份）
+  FileBrowser.tsx              # 实例文件管理（读写/增删/压缩/票据/回收站）
+  LogPanel.tsx                 # 通用日志面板（挂载即拉取 + 自动刷新）
+  ConsoleTerminal.tsx          # 实时控制台（WS 优先，失败降级轮询）
+  AccountsView.tsx             # 账户与端点权限
+  JsonBlock.tsx                # JSON 面板
+lib/
+  irix/config.ts               # 环境变量 + irix.config.ts 解析
+  irix/client.ts               # 服务端唯一出站入口（信封解析 / 错误 / 鉴权）
+  irix/endpoints.ts            # 端点表 + 路径参数 + 方法级白名单
+  irix/session.ts              # Cookie 会话读写 + 登录闸门
+  irix/browser.ts              # 浏览器侧调用 BFF（含 FormData 上传）
+  irix/use-action.ts           # 动作 hook（调用 + 提示 + 刷新）
+  irix/types.ts                # 按文档整理的响应类型
+  format.ts                    # 字节 / 时长 / 时间格式化
 ```
+
+## 六、质量校验
+
+```bash
+npm run lint        # ESLint（含 React Compiler 规则）
+npm run typecheck   # tsc --noEmit
+npm run build       # Next.js 生产构建
+npm run cf:build    # OpenNext → .open-next/worker.js
+```
+
+当前状态：四道检查全部通过。已在本地 mock 节点与 `wrangler` workerd 预览下逐页验证
+（登录 → 概览 → 实例 → 容器 → Jail → 隧道 → 集群 → 系统 → 连接），
+无 console 报错、无异常、无失败请求；容器日志弹窗、时间同步、实例历史日志/备份等交互均已实测。
+
+---
+
+## 七、与真实节点的差异（已按源码对齐）
+
+对照 `IriX-Node-main` 的 `cmd/irix-node/*.go` 逐项核对后的结论，文档没写清的地方以源码为准：
+
+| 项 | 真实行为 | 前端处理 |
+| --- | --- | --- |
+| 实例状态码 | `0=已停止 1=停止中 2=启动中 3=运行中`（**与 MCSManager 的 0/1/2/3 语义不同**） | `components/StatusTag.tsx` 按此映射，`isRunning()` 判定 2/3 |
+| `InstanceDetail.started` | 是 **0/1 数字**，表示「进程曾启动」，不等于正在运行 | 运行态一律用 `status`，`started` 仅做类型兼容 |
+| 概览图表 | 字段名是 **`chart`**（单数）且该版本恒为空数组 | 图为空时降级成 CPU/内存/磁盘仪表盘 |
+| 概览资源 | `system.cpuUsage / memUsage / diskusage` 是 **0~1 小数** | 统一 ×100 显示百分比 |
+| 玩家数 | 未运行/未解析时 `currentPlayers/maxPlayers = -1` | `< 0` 时显示 `—` |
+| Java 运行时 | 条目含 `major` 与 `vendor` | 卸载按 `major` 调用，避免把 `version` 当版本号 |
+| 容器 / Bastille | Windows 平台返回 **HTTP 501 + 中文字符串** | 页面显示告警条而不是报错崩溃 |
+| `/api/backend/*` | 仅 backend 模式注册，daemon 模式下返回 **纯文本 404** | 集群页把失败项汇总到「部分数据不可用」提示 |
+| 日志文本 | 后端输出 CRLF，且 `<pre>` 会吞掉起始换行 | `normalizeLogText()` 统一处理，避免 React #418 |
+| `/api/files/` | 上游路径带结尾斜杠（Go ServeMux 子树模式） | 端点表用 `upstream` 字段还原 |
+
+---
+
+## 八、实时控制台（WebSocket）
+
+实例详情的「控制台输出」优先走节点自带的实时通道，失败自动降级为 `outputlog` 轮询：
+
+```
+浏览器 ──GET /api/console/ticket──► BFF（读 httpOnly Cookie）
+       ◄──{ wsUrl }───────────────
+       ──WebSocket(wsUrl)──────────► IriX-Node /api/instance/console/ws?uuid&token
+```
+
+- **为什么直连节点**：浏览器建立 WebSocket 时无法自定义请求头，节点只对
+  `/api/instance/console/ws` 允许 `?token=`（后端 `queryTokenAllowed`），所以 BFF 取到
+  Cookie 后把带 token 的直连地址交给前端。
+- **代价**：会话令牌会短暂暴露给页面 JS；节点也必须能被浏览器直接访问（隧道/公网地址）。
+- **关闭方式**：设 `IRIX_CONSOLE_WS=0`，前端不再申请票据，始终用轮询（每 5 秒 `outputlog`）。
+- **跨域/隧道**：WS 地址与 API 地址不同时，用 `IRIX_WS_BASE_URL` 单独指定（会自动把 http→ws、https→wss）。
+- 连接细节：每 25 秒发 `ping` 文本帧保活（节点 90 秒无帧即断开）；断线后自动降级轮询，可点「重连」再试。
